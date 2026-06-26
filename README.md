@@ -171,7 +171,3 @@ npm run build
 ```
 
 CI 会在 push 和 pull request 时执行同类检查。
-
-## 许可
-
-项目遵循 Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International 许可。来源与许可说明见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
