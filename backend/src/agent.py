@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 class DeepResearchAgent:
-    """Coordinator orchestrating TODO-based research workflow using HelloAgents."""
+    """Coordinator orchestrating the TODO-based research workflow."""
 
     def __init__(self, config: Configuration | None = None) -> None:
         """Initialise the coordinator with configuration and shared tools."""
@@ -77,7 +77,7 @@ class DeepResearchAgent:
     # Public API
     # ------------------------------------------------------------------
     def _init_llm(self) -> HelloAgentsLLM:
-        """Instantiate HelloAgentsLLM following configuration preferences."""
+        """Instantiate the model client following configuration preferences."""
         llm_kwargs: dict[str, Any] = {"temperature": 0.0}
 
         model_id = self.config.llm_model_id or self.config.local_llm

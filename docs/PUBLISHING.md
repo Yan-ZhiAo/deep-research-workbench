@@ -1,35 +1,19 @@
 # 发布到 GitHub
 
-本地仓库提交完成后即可发布到 GitHub。该项目建议作为公开求职作品集仓库展示。
+本地仓库提交完成后即可发布到 GitHub。
 
-## 方案 A：GitHub CLI
-
-安装 GitHub CLI：
+## 新建仓库
 
 ```powershell
-winget install --id GitHub.cli
+gh repo create deep-research-workbench --public --source . --remote origin --push
 ```
 
-登录 GitHub：
+如果希望先检查线上内容，可以把 `--public` 换成 `--private`。
+
+## 绑定已有空仓库
 
 ```powershell
-gh auth login
-```
-
-创建公开作品集仓库并推送：
-
-```powershell
-gh repo create helloagents-deepresearch --public --source . --remote origin --push
-```
-
-如果希望先在线检查，再改为公开，可以把 `--public` 换成 `--private`。
-
-## 方案 B：已有空仓库
-
-先在 GitHub 创建空仓库，再绑定远程并推送：
-
-```powershell
-git remote add origin https://github.com/<your-user>/helloagents-deepresearch.git
+git remote add origin https://github.com/<your-user>/deep-research-workbench.git
 git push -u origin main
 ```
 
@@ -53,6 +37,6 @@ git status --ignored -sb
 
 建议的 GitHub 仓库元数据：
 
-- Description: `全栈 AI 深度研究助手：FastAPI + Vue 3 + SSE + HelloAgents，支持多模型与可插拔搜索后端，适合作为求职作品集项目。`
+- Description: `全栈深度研究工作台：FastAPI + Vue 3 + SSE，支持多模型配置、可插拔搜索后端和 Markdown 报告生成。`
 - Topics: `fastapi`, `vue`, `vite`, `typescript`, `ai-agent`, `deep-research`,
-  `llm`, `sse`, `helloagents`, `portfolio`
+  `llm`, `sse`, `research-assistant`, `search`

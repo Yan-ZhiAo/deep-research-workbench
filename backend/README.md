@@ -1,16 +1,13 @@
 # Backend
 
-FastAPI backend for HelloAgents Deep Researcher.
+FastAPI backend for Deep Research Workbench.
 
 ## Responsibilities
 
-- Exposes health, search backend discovery, synchronous research, and streaming
-  research endpoints.
+- Exposes health, search backend discovery, synchronous research, and streaming research endpoints.
 - Builds runtime configuration from environment variables.
-- Orchestrates the planner, search dispatcher, summarizer, reporter, and
-  optional NoteTool persistence.
-- Streams structured progress events to the Vue frontend over server-sent
-  events.
+- Orchestrates the planner, search dispatcher, summarizer, reporter, and optional local note persistence.
+- Streams structured progress events to the Vue frontend over server-sent events.
 
 ## Local Setup
 
@@ -24,8 +21,7 @@ Copy-Item .env.example .env
 
 ## Environment
 
-Use `.env.example` as the template for `.env`. Never commit `.env`, because it
-may contain provider API keys.
+Use `.env.example` as the template for `.env`. Never commit `.env`, because it may contain provider API keys.
 
 ```dotenv
 LLM_PROVIDER=custom

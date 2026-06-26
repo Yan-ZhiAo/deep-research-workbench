@@ -1,62 +1,55 @@
-# Architecture
+# 架构说明
 
-HelloAgents Deep Researcher is split into a Vue frontend and a FastAPI backend.
-The backend owns all model, search, and note-tool work; the frontend focuses on
-research input, live progress, source inspection, and report rendering.
+Deep Research Workbench 由 Vue 前端和 FastAPI 后端组成。前端专注于研究主题输入、实时进度展示、来源查看和报告渲染；后端负责运行配置、模型调用、搜索调度、任务摘要、报告生成和可选的本地笔记持久化。
 
-## Request Flow
+## 请求流程
 
-1. The user submits a topic from the Vue interface.
-2. `POST /research/stream` creates a `DeepResearchAgent`.
-3. `PlanningService` asks the planner agent to turn the topic into TODO items.
-4. Each task runs through `dispatch_search`, which normalizes configured search
-   providers and filters low-value results.
-5. `SummarizationService` builds a task-specific summary from the gathered
-   source context.
-6. `ReportingService` consolidates completed task summaries into the final
-   Markdown report.
-7. The API streams progress, task updates, sources, summary chunks, tool calls,
-   and the final report back to the browser as SSE events.
+1. 用户在 Vue 界面提交研究主题。
+2. `POST /research/stream` 创建一次研究任务并返回 SSE 事件流。
+3. `PlanningService` 将主题拆解为一组 TODO 任务。
+4. 每个任务进入 `dispatch_search`，按配置选择搜索后端并过滤低价值结果。
+5. `SummarizationService` 基于检索上下文生成任务摘要。
+6. `ReportingService` 将已完成任务的摘要整合为最终 Markdown 报告。
+7. API 持续把进度、任务状态、来源、摘要片段、工具调用和最终报告推送给浏览器。
 
-## Backend Components
+## 后端模块
 
-| File | Role |
+| 文件 | 职责 |
 | --- | --- |
-| `backend/src/main.py` | FastAPI app, request models, routes, SSE response |
-| `backend/src/config.py` | Environment-driven runtime configuration |
-| `backend/src/agent.py` | End-to-end research orchestration |
-| `backend/src/services/planner.py` | Topic-to-task planning |
-| `backend/src/services/search.py` | Search provider selection, fallback, cleanup |
-| `backend/src/services/summarizer.py` | Per-task summary generation |
-| `backend/src/services/reporter.py` | Final report synthesis |
-| `backend/src/services/tool_events.py` | Tool-call event tracking for UI streaming |
+| `backend/src/main.py` | FastAPI 应用、请求模型、路由、SSE 响应 |
+| `backend/src/config.py` | 环境变量驱动的运行时配置 |
+| `backend/src/agent.py` | 端到端研究流程编排 |
+| `backend/src/services/planner.py` | 主题到任务列表的规划 |
+| `backend/src/services/search.py` | 搜索后端选择、兜底、清洗和来源过滤 |
+| `backend/src/services/summarizer.py` | 单个任务的摘要生成 |
+| `backend/src/services/reporter.py` | 最终报告合成 |
+| `backend/src/services/notes.py` | 本地笔记持久化适配 |
+| `backend/src/services/tool_events.py` | 工具调用事件追踪，用于前端流式展示 |
 
-## Frontend Components
+## 前端模块
 
-| File | Role |
+| 文件 | 职责 |
 | --- | --- |
-| `frontend/src/App.vue` | Research form, task board, source panels, report view |
-| `frontend/src/services/api.ts` | API client and SSE parser |
-| `frontend/src/style.css` | Global base styles |
+| `frontend/src/App.vue` | 研究表单、任务列表、来源面板、报告视图 |
+| `frontend/src/services/api.ts` | API 客户端与 SSE 解析 |
+| `frontend/src/style.css` | 全局基础样式 |
 
-## Streaming Event Types
+## 流式事件
 
-The backend may emit:
+后端可能返回以下事件类型：
 
-- `status` for human-readable progress updates.
-- `todo_list` for planned tasks.
-- `task_status` for task lifecycle changes.
-- `sources` for task-level source payloads.
-- `task_summary_chunk` for streamed summary text.
-- `tool_call`-style tracker events for NoteTool activity.
-- `report_note` when the final report is persisted.
-- `final_report` with the completed Markdown report.
-- `done` when streaming is complete.
+- `status`：阶段性进度提示。
+- `todo_list`：规划后的研究任务列表。
+- `task_status`：任务生命周期变化。
+- `sources`：任务级来源载荷。
+- `task_summary_chunk`：任务摘要的流式片段。
+- `tool_call`：工具调用追踪事件。
+- `report_note`：最终报告已写入本地笔记时返回。
+- `final_report`：完整 Markdown 报告。
+- `done`：流式响应结束。
 
-## Runtime Boundaries
+## 运行边界
 
-- `.env` files are local-only and ignored by git.
-- `backend/notes/`, `logs/`, `.run/`, virtual environments, and dependency
-  caches are runtime artifacts and are not part of source control.
-- The frontend only talks to the backend API; API keys never need to be exposed
-  to browser code.
+- `.env` 文件只在本地使用，并被 git 忽略。
+- `backend/notes/`、`logs/`、`.run/`、虚拟环境、依赖缓存和前端构建产物都属于运行时产物。
+- 浏览器只访问后端 API，不需要接触模型服务密钥。

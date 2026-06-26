@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
 $env:PYTHONIOENCODING = "utf-8"
-Set-Location (Join-Path $PSScriptRoot "backend")
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+Set-Location (Join-Path $root "backend")
 & ".\.venv\Scripts\python.exe" "src\main.py"

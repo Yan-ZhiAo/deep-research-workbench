@@ -1,4 +1,4 @@
-"""Search dispatch helpers leveraging HelloAgents SearchTool."""
+"""Search dispatch helpers and fallback providers."""
 
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ LOW_VALUE_TITLE_KEYWORDS = (
 
 
 def _get_search_tool() -> SearchTool:
-    """Create HelloAgents SearchTool without surfacing optional-backend warnings."""
+    """Create the search tool without surfacing optional-backend warnings."""
 
     global _GLOBAL_SEARCH_TOOL
     if _GLOBAL_SEARCH_TOOL is None:
@@ -416,7 +416,7 @@ def dispatch_search(
             logger.exception("Search backend %s failed: %s", search_api, exc)
             raise
         logger.warning("Search backend %s failed; trying direct DDGS fallback: %s", search_api, exc)
-        original_notice = f"HelloAgents {search_api} search failed: {exc}"
+        original_notice = f"Configured {search_api} search backend failed: {exc}"
         payload = _direct_ddgs_search(
             query,
             config,

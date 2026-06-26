@@ -15,4 +15,4 @@ Material changes in this repository include:
   and final report rendering;
 - configurable OpenAI-compatible model providers and search backends;
 - local environment templates, startup scripts, CI configuration, and
-  portfolio-oriented documentation.
+  project documentation.

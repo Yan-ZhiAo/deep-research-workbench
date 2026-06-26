@@ -1,4 +1,4 @@
-"""HelloAgents Deep Research - A deep research assistant powered by HelloAgents."""
+"""Deep Research Workbench backend package."""
 
 __version__ = "0.0.1"
 

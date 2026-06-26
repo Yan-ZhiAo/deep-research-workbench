@@ -1,5 +1,6 @@
 $ErrorActionPreference = "SilentlyContinue"
-$runDir = Join-Path $PSScriptRoot ".run"
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$runDir = Join-Path $root ".run"
 $processIds = @()
 foreach ($name in @("backend", "frontend")) {
   $pidFile = Join-Path $runDir "$name.pid"

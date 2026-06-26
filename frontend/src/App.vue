@@ -508,14 +508,7 @@ function cleanDisplayText(value: string): string {
 }
 
 function shouldShowNotice(value: string): boolean {
-  const normalized = value.trim().toLowerCase();
-  if (!normalized) {
-    return false;
-  }
-  return !(
-    normalized.includes("helloagents") &&
-    normalized.includes("search failed")
-  );
+  return Boolean(value.trim());
 }
 
 function escapeHtml(value: string): string {

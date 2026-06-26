@@ -431,7 +431,7 @@ wheels = [
 ]
 
 [[package]]
-name = "helloagents-deep-researcher"
+name = "deep-research-workbench"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [

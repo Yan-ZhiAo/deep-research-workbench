@@ -100,7 +100,7 @@ def create_app() -> FastAPI:
         log_startup_configuration()
         yield
 
-    app = FastAPI(title="HelloAgents Deep Researcher", lifespan=lifespan)
+    app = FastAPI(title="Deep Research Workbench", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
