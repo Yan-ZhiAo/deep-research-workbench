@@ -22,10 +22,4 @@ npm run build
 
 构建前请把 `VITE_API_BASE_URL` 设置为后端公网地址。
 
-## GitHub 仓库展示建议
-
-- Description: `全栈深度研究工作台：FastAPI + Vue 3 + SSE，支持多模型配置、可插拔搜索后端和 Markdown 报告生成。`
-- Topics: `fastapi`, `vue`, `vite`, `typescript`, `ai-agent`, `deep-research`, `llm`, `sse`, `research-assistant`, `search`
-- Visibility: 如需公开演示，发布前确认本地密钥和运行产物未进入提交。
-
 发布前确认 `backend/.env`、`frontend/.env.local`、`backend/notes/`、`logs/`、`.run/`、`.venv/`、`node_modules/`、`frontend/dist/` 和 `__pycache__/` 未被暂存。
