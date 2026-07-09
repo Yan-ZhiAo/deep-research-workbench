@@ -22,6 +22,17 @@ logs/
 .run/
 *.log
 
+# Non-code deliverables
+*.doc
+*.docx
+*.pdf
+*.ppt
+*.pptx
+*报告*
+*论文*
+*开题*
+*答辩*
+
 # Editor and OS files
 .vscode/
 .idea/
