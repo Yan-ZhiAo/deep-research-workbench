@@ -61,7 +61,7 @@ LLM_PROVIDER=custom
 LLM_MODEL_ID=deepseek-v4-flash
 LLM_API_KEY=your-provider-api-key
 LLM_BASE_URL=https://api.deepseek.com
-SEARCH_API=duckduckgo
+SEARCH_API=bing
 ```
 
 启动后端：
