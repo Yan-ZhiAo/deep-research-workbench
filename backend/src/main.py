@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Iterator
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Iterator, Optional
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,8 +14,8 @@ from fastapi.responses import StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from config import Configuration, SearchAPI
 from agent import DeepResearchAgent
+from config import Configuration, SearchAPI
 from services.search import get_available_search_backends
 
 # 添加控制台日志处理程序
@@ -30,7 +31,12 @@ logger.add(
 class ResearchRequest(BaseModel):
     """Payload for triggering a research run."""
 
-    topic: str = Field(..., description="Research topic supplied by the user")
+    topic: str = Field(
+        ...,
+        min_length=2,
+        max_length=500,
+        description="Research topic supplied by the user",
+    )
     search_api: SearchAPI | None = Field(
         default=None,
         description="Override the default search backend configured via env",
@@ -49,7 +55,7 @@ class ResearchResponse(BaseModel):
     )
 
 
-def _mask_secret(value: Optional[str], visible: int = 4) -> str:
+def _mask_secret(value: str | None, visible: int = 4) -> str:
     """Mask sensitive tokens while keeping leading and trailing characters."""
     if not value:
         return "unset"
@@ -61,7 +67,7 @@ def _mask_secret(value: Optional[str], visible: int = 4) -> str:
 
 
 def _build_config(payload: ResearchRequest) -> Configuration:
-    overrides: Dict[str, Any] = {}
+    overrides: dict[str, Any] = {}
 
     if payload.search_api is not None:
         overrides["search_api"] = payload.search_api
@@ -85,7 +91,11 @@ def log_startup_configuration() -> None:
         config.llm_provider,
         config.resolved_model() or "unset",
         base_url,
-        (config.search_api.value if isinstance(config.search_api, SearchAPI) else config.search_api),
+        (
+            config.search_api.value
+            if isinstance(config.search_api, SearchAPI)
+            else config.search_api
+        ),
         config.max_web_research_loops,
         config.fetch_full_page,
         config.use_tool_calling,
@@ -105,17 +115,17 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
     @app.get("/healthz")
-    def health_check() -> Dict[str, str]:
+    def health_check() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/search/backends")
-    def search_backends() -> Dict[str, Any]:
+    def search_backends() -> dict[str, Any]:
         return get_available_search_backends()
 
     @app.post("/research", response_model=ResearchResponse)
@@ -161,9 +171,12 @@ def create_app() -> FastAPI:
             try:
                 for event in agent.run_stream(payload.topic):
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-            except Exception as exc:  # pragma: no cover - defensive guardrail
+            except Exception:  # pragma: no cover - defensive guardrail
                 logger.exception("Streaming research failed")
-                error_payload = {"type": "error", "detail": str(exc)}
+                error_payload = {
+                    "type": "error",
+                    "detail": "研究失败，请检查模型与搜索配置后重试。",
+                }
                 yield f"data: {json.dumps(error_payload, ensure_ascii=False)}\n\n"
 
         return StreamingResponse(
@@ -184,10 +197,4 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True, log_level="info")

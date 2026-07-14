@@ -6,16 +6,21 @@ import json
 
 from hello_agents import ToolAwareSimpleAgent
 
-from models import SummaryState
 from config import Configuration
+from models import SummaryState
+from services.text_processing import (
+    normalize_markdown_report,
+    replace_reference_section,
+)
 from utils import strip_thinking_tokens
-from services.text_processing import strip_tool_calls
 
 
 class ReportingService:
     """Generates the final structured report."""
 
-    def __init__(self, report_agent: ToolAwareSimpleAgent, config: Configuration) -> None:
+    def __init__(
+        self, report_agent: ToolAwareSimpleAgent, config: Configuration
+    ) -> None:
         self._agent = report_agent
         self._config = config
 
@@ -42,9 +47,13 @@ class ReportingService:
                     f"- 任务 {task.id}《{task.title}》：note_id={task.note_id}"
                 )
 
-        notes_section = "\n".join(note_references) if note_references else "- 暂无可用任务笔记"
+        notes_section = (
+            "\n".join(note_references) if note_references else "- 暂无可用任务笔记"
+        )
 
-        read_template = json.dumps({"action": "read", "note_id": "<note_id>"}, ensure_ascii=False)
+        read_template = json.dumps(
+            {"action": "read", "note_id": "<note_id>"}, ensure_ascii=False
+        )
         create_conclusion_template = json.dumps(
             {
                 "action": "create",
@@ -60,9 +69,12 @@ class ReportingService:
             f"研究主题：{state.research_topic}\n"
             f"任务概览：\n{''.join(tasks_block)}\n"
             f"可用任务笔记：\n{notes_section}\n"
-            f"请针对每条任务笔记使用格式：[TOOL_CALL:note:{read_template}] 读取内容，整合所有信息后撰写报告。\n"
-            f"如需输出汇总结论，可追加调用：[TOOL_CALL:note:{create_conclusion_template}] 保存报告要点。\n"
-            "最终报告请使用以下 Markdown 分节：## 背景概览、## 核心洞见、## 证据与数据、## 风险与挑战、## 参考来源。\n"
+            f"请针对每条任务笔记使用格式：[TOOL_CALL:note:{read_template}] "
+            "读取内容，整合所有信息后撰写报告。\n"
+            "如需输出汇总结论，可追加调用："
+            f"[TOOL_CALL:note:{create_conclusion_template}] 保存报告要点。\n"
+            "最终报告请使用以下 Markdown 分节：## 背景概览、## 核心洞见、"
+            "## 证据与数据、## 风险与挑战、## 参考来源。\n"
             "不要把搜索结果页、登录页、注册页、广告页、成人站点或明显无关页面列为有效来源；"
             "对缺少来源支撑的时效性数据标注“待核实”，不要编造链接或事实。"
         )
@@ -74,7 +86,8 @@ class ReportingService:
         if self._config.strip_thinking_tokens:
             report_text = strip_thinking_tokens(report_text)
 
-        report_text = strip_tool_calls(report_text).strip()
-
-        return report_text or "报告生成失败，请检查输入。"
-
+        normalized = normalize_markdown_report(report_text, state.research_topic)
+        return replace_reference_section(
+            normalized,
+            (task.sources_summary for task in state.todo_items),
+        )

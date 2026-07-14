@@ -1,5 +1,5 @@
 const baseURL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+  (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
 
 export interface ResearchRequest {
   topic: string;
@@ -26,6 +26,17 @@ export interface StreamOptions {
   signal?: AbortSignal;
 }
 
+async function readErrorDetail(response: Response): Promise<string> {
+  const raw = await response.text().catch(() => "");
+  if (!raw) return "";
+  try {
+    const payload = JSON.parse(raw) as { detail?: unknown };
+    return typeof payload.detail === "string" ? payload.detail : raw;
+  } catch {
+    return raw;
+  }
+}
+
 export async function fetchSearchBackends(): Promise<SearchBackendsResponse> {
   const response = await fetch(`${baseURL}/search/backends`);
   if (!response.ok) {
@@ -50,7 +61,7 @@ export async function runResearchStream(
   });
 
   if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
+    const errorText = await readErrorDetail(response);
     throw new Error(
       errorText || `研究请求失败，状态码：${response.status}`
     );
@@ -65,51 +76,46 @@ export async function runResearchStream(
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
 
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+  const dispatchEvent = (rawEvent: string): boolean => {
+    const dataLines = rawEvent
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart());
+    if (!dataLines.length) return false;
 
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary !== -1) {
-      const rawEvent = buffer.slice(0, boundary).trim();
-      buffer = buffer.slice(boundary + 2);
+    const dataPayload = dataLines.join("\n").trim();
+    if (!dataPayload) return false;
+    try {
+      const event = JSON.parse(dataPayload) as ResearchStreamEvent;
+      onEvent(event);
+      return event.type === "error" || event.type === "done";
+    } catch (error) {
+      console.error("解析流式事件失败：", error, dataPayload);
+      return false;
+    }
+  };
 
-      if (rawEvent.startsWith("data:")) {
-        const dataPayload = rawEvent.slice(5).trim();
-        if (dataPayload) {
-          try {
-            const event = JSON.parse(dataPayload) as ResearchStreamEvent;
-            onEvent(event);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      buffer = buffer.replace(/\r\n/g, "\n");
 
-            if (event.type === "error" || event.type === "done") {
-              return;
-            }
-          } catch (error) {
-            console.error("解析流式事件失败：", error, dataPayload);
-          }
-        }
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        const rawEvent = buffer.slice(0, boundary).trim();
+        buffer = buffer.slice(boundary + 2);
+
+        if (rawEvent && dispatchEvent(rawEvent)) return;
+        boundary = buffer.indexOf("\n\n");
       }
 
-      boundary = buffer.indexOf("\n\n");
-    }
-
-    if (done) {
-      // 处理可能的尾巴事件
-      if (buffer.trim()) {
-        const rawEvent = buffer.trim();
-        if (rawEvent.startsWith("data:")) {
-          const dataPayload = rawEvent.slice(5).trim();
-          if (dataPayload) {
-            try {
-              const event = JSON.parse(dataPayload) as ResearchStreamEvent;
-              onEvent(event);
-            } catch (error) {
-              console.error("解析流式事件失败：", error, dataPayload);
-            }
-          }
-        }
+      if (done) {
+        if (buffer.trim()) dispatchEvent(buffer.trim());
+        break;
       }
-      break;
     }
+  } finally {
+    reader.releaseLock();
   }
 }

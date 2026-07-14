@@ -32,6 +32,7 @@ logging.getLogger("ddgs").setLevel(logging.WARNING)
 
 MAX_TOKENS_PER_SOURCE = 2000
 CHARS_PER_TOKEN = 4
+SEARCH_RESULT_LIMIT = 8
 DIRECT_DDGS_FALLBACK_APIS = {"duckduckgo"}
 SEARCH_APIS_TO_NORMALIZE = {"advanced", "google", "hybrid"}
 REQUEST_HEADERS = {
@@ -162,19 +163,79 @@ def _is_low_value_source(source: dict[str, Any]) -> bool:
     return False
 
 
-def _clean_search_payload(payload: dict[str, Any]) -> dict[str, Any]:
+def _relevance_terms(query: str) -> set[str]:
+    """Extract lightweight Latin tokens and Chinese bigrams for result ranking."""
+
+    terms: set[str] = set()
+    for token in re.findall(r"[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}", query.lower()):
+        if re.fullmatch(r"[\u4e00-\u9fff]+", token):
+            terms.update(token[index : index + 2] for index in range(len(token) - 1))
+        else:
+            terms.add(token)
+    return terms
+
+
+def _result_relevance_score(result: dict[str, Any], terms: set[str]) -> int:
+    """Score a result by query-term overlap, with a stronger title weight."""
+
+    if not terms:
+        return 0
+    title = str(result.get("title") or "").lower()
+    content = " ".join(
+        str(result.get(field) or "").lower()
+        for field in ("content", "raw_content")
+    )
+    return sum(6 for term in terms if term in title) + sum(
+        2 for term in terms if term in content
+    )
+
+
+def _optimize_bing_query(query: str) -> str:
+    """Move broad search terms behind the more distinctive query concepts."""
+
+    tokens = list(dict.fromkeys(query.split()))
+    broad_terms = {"ai", "人工智能", "最新", "进展", "趋势", "研究", "分析"}
+    specific = [
+        token
+        for token in tokens
+        if token.lower() not in broad_terms and not re.fullmatch(r"20\d{2}", token)
+    ]
+    broad = [token for token in tokens if token not in specific]
+    return " ".join([*specific, *broad]) or query
+
+
+def _clean_search_payload(
+    payload: dict[str, Any],
+    query: str = "",
+) -> dict[str, Any]:
     results = payload.get("results")
     if not isinstance(results, list):
         return payload
 
-    cleaned = [
-        result
-        for result in results
-        if isinstance(result, dict) and not _is_low_value_source(result)
-    ]
+    cleaned: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    for result in results:
+        if not isinstance(result, dict) or _is_low_value_source(result):
+            continue
+        url = str(result.get("url") or "").strip()
+        normalized_url = url.rstrip("/").lower()
+        if normalized_url in seen_urls:
+            continue
+        seen_urls.add(normalized_url)
+        cleaned.append(result)
+
+    terms = _relevance_terms(query)
+    ranked = sorted(
+        enumerate(cleaned),
+        key=lambda item: (-_result_relevance_score(item[1], terms), item[0]),
+    )
+    cleaned = [result for _, result in ranked[:SEARCH_RESULT_LIMIT]]
 
     if len(cleaned) != len(results):
-        logger.info("Filtered %s low-value search results.", len(results) - len(cleaned))
+        logger.info(
+            "Removed %s low-value, duplicate, or excess search results.",
+            len(results) - len(cleaned),
+        )
         payload = {**payload, "results": cleaned}
 
     return payload
@@ -201,7 +262,7 @@ def _direct_ddgs_search(
 
     try:
         with DDGS(timeout=10) as client:  # type: ignore[operator]
-            search_kwargs: dict[str, Any] = {"max_results": 5}
+            search_kwargs: dict[str, Any] = {"max_results": SEARCH_RESULT_LIMIT}
             if ddgs_backend:
                 search_kwargs["backend"] = ddgs_backend
             search_results = client.text(query, **search_kwargs)
@@ -256,6 +317,7 @@ def _direct_bing_search(
     notices: list[str] | None = None,
 ) -> dict[str, Any]:
     fallback_notices = list(notices or [])
+    optimized_query = _optimize_bing_query(query)
     headers = {
         **REQUEST_HEADERS,
         "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
@@ -265,7 +327,13 @@ def _direct_bing_search(
     try:
         response = requests.get(
             BING_RSS_URL,
-            params={"q": query, "format": "rss"},
+            params={
+                "q": optimized_query,
+                "format": "rss",
+                "count": SEARCH_RESULT_LIMIT,
+                "mkt": "zh-CN",
+                "setlang": "zh-Hans",
+            },
             headers=headers,
             timeout=10,
         )
@@ -282,7 +350,7 @@ def _direct_bing_search(
         }
 
     results: list[dict[str, str]] = []
-    for item in root.findall(".//item")[:5]:
+    for item in root.findall(".//item")[:SEARCH_RESULT_LIMIT]:
         url = (item.findtext("link") or "").strip()
         title = (item.findtext("title") or url or "").strip()
         content = _html_to_text(item.findtext("description") or "")
@@ -365,7 +433,7 @@ def dispatch_search(
             backend=search_api,
             ddgs_backend=DIRECT_DDGS_BACKENDS[search_api],
         )
-        payload = _clean_search_payload(payload)
+        payload = _clean_search_payload(payload, query)
         notices = list(payload.get("notices") or [])
         backend_label = str(payload.get("backend") or search_api)
         answer_text = payload.get("answer")
@@ -385,7 +453,7 @@ def dispatch_search(
             config,
             backend=search_api,
         )
-        payload = _clean_search_payload(payload)
+        payload = _clean_search_payload(payload, query)
         notices = list(payload.get("notices") or [])
         backend_label = str(payload.get("backend") or search_api)
         answer_text = payload.get("answer")
@@ -406,7 +474,7 @@ def dispatch_search(
                 "backend": search_api,
                 "mode": "structured",
                 "fetch_full_page": config.fetch_full_page,
-                "max_results": 5,
+                "max_results": SEARCH_RESULT_LIMIT,
                 "max_tokens_per_source": MAX_TOKENS_PER_SOURCE,
                 "loop_count": loop_count,
             }
@@ -455,7 +523,7 @@ def dispatch_search(
                 payload["notices"] = [*original_notices, *list(payload.get("notices") or [])]
             notices = list(payload.get("notices") or [])
 
-    payload = _clean_search_payload(payload)
+    payload = _clean_search_payload(payload, query)
     backend_label = str(payload.get("backend") or search_api)
     answer_text = payload.get("answer")
     results = payload.get("results", [])

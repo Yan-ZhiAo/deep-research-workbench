@@ -43,7 +43,7 @@ class Configuration(BaseModel):
         description="Provider identifier (ollama, lmstudio, or custom)",
     )
     search_api: SearchAPI = Field(
-        default=SearchAPI.DUCKDUCKGO,
+        default=SearchAPI.BING,
         title="Search API",
         description="Web search API to use",
     )
@@ -140,7 +140,9 @@ class Configuration(BaseModel):
         search_api = raw_values.get("search_api")
         if isinstance(search_api, str):
             normalized = search_api.strip().lower()
-            raw_values["search_api"] = LEGACY_SEARCH_API_ALIASES.get(normalized, search_api)
+            raw_values["search_api"] = LEGACY_SEARCH_API_ALIASES.get(
+                normalized, search_api
+            )
 
         return cls(**raw_values)
 
