@@ -382,6 +382,17 @@ class DeepResearchAgent:
                 "type": "sources",
                 "task_id": task.id,
                 "latest_sources": sources_summary,
+                "source_items": [
+                    {
+                        "title": item.get("title", ""),
+                        "url": item.get("url", ""),
+                        "snippet": item.get("content", ""),
+                        "domain": item.get("domain", ""),
+                        "quality": item.get("quality", "相关来源"),
+                        "relevance_score": item.get("relevance_score", 0),
+                    }
+                    for item in search_result.get("results", [])
+                ],
                 "raw_context": context,
                 "step": step,
                 "backend": backend,

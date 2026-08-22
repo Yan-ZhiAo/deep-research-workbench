@@ -5,12 +5,17 @@
         <span class="brand-mark"><ResearchMark /></span>
         <span>深度研究</span>
       </a>
+      <span class="header-note">Evidence-first research</span>
     </header>
 
     <main v-if="!isExpanded" class="landing">
       <section class="hero" aria-labelledby="hero-title">
+        <span class="eyebrow">AI research, grounded in sources</span>
         <h1 id="hero-title">深度研究工作台</h1>
-        <p>输入研究主题，自动生成带参考来源的 Markdown 报告。</p>
+        <p>把一个复杂问题，变成可追溯、可核验、可直接交付的研究报告。</p>
+        <div class="hero-proof" aria-label="产品能力">
+          <span>多源交叉检索</span><i></i><span>实时研究进度</span><i></i><span>证据可回溯</span>
+        </div>
       </section>
 
       <form class="research-card" @submit.prevent="handleSubmit">
@@ -26,6 +31,8 @@
           required
           autofocus
           placeholder="描述一个具体问题，例如：分析 AI 智能体在企业流程中的应用、成本与风险"
+          @keydown.ctrl.enter.prevent="handleSubmit"
+          @keydown.meta.enter.prevent="handleSubmit"
         ></textarea>
 
         <div class="example-row" aria-label="示例研究主题">
@@ -65,6 +72,7 @@
         </div>
 
         <p v-if="error" class="form-note error" role="alert">{{ error }}</p>
+        <p v-else class="form-hint">按 Ctrl / ⌘ + Enter 快速开始 · 主题越具体，结果越准确</p>
       </form>
 
     </main>
@@ -139,6 +147,7 @@
             </span>
             <p>{{ statusDescription }}</p>
           </div>
+          <span v-if="loading || elapsedSeconds" class="elapsed-time">{{ formattedElapsed }}</span>
           <button
             v-if="loading"
             type="button"
@@ -150,8 +159,8 @@
         </header>
 
         <div v-if="error" class="alert-banner" role="alert">
-          <strong>研究未能完成</strong>
-          <span>{{ error }}</span>
+          <div><strong>研究未能完成</strong><span>{{ error }}</span></div>
+          <button type="button" class="ghost-button" @click="handleSubmit">重试</button>
         </div>
 
         <details v-if="progressLogs.length" class="activity-panel" :open="!loading">
@@ -207,6 +216,10 @@
               </div>
               <ul v-if="currentTaskSources.length" class="source-list">
                 <li v-for="(source, index) in currentTaskSources" :key="`${index}-${source.url}`">
+                  <div class="source-meta">
+                    <span>{{ source.domain || getSourceDomain(source.url) }}</span>
+                    <span :class="['quality-badge', { authority: source.quality === '权威来源' }]">{{ source.quality }}</span>
+                  </div>
                   <a
                     v-if="source.url"
                     :href="source.url"
@@ -315,7 +328,7 @@
 <script lang="ts" setup>
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import ResearchMark from "./components/ResearchMark.vue";
 
@@ -331,6 +344,9 @@ interface SourceItem {
   url: string;
   snippet: string;
   raw: string;
+  domain: string;
+  quality: string;
+  relevanceScore: number;
 }
 
 interface ToolCallLog {
@@ -378,7 +394,7 @@ const exampleTopics = [
   "端侧 AI 与智能眼镜"
 ];
 
-const form = reactive({ topic: "", searchApi: "bing" });
+const form = reactive({ topic: "", searchApi: "hybrid" });
 const loading = ref(false);
 const error = ref("");
 const isExpanded = ref(false);
@@ -390,12 +406,16 @@ const reportView = ref<"preview" | "source">("preview");
 const actionMessage = ref("");
 const searchBackendsLoading = ref(true);
 const searchOptions = ref<SearchBackendOption[]>([
+  { value: "hybrid", label: "智能聚合搜索" },
   { value: "bing", label: "Bing" },
   { value: "duckduckgo", label: "DuckDuckGo" }
 ]);
 
 let currentController: AbortController | null = null;
 let toastTimer: number | null = null;
+let elapsedTimer: number | null = null;
+const elapsedSeconds = ref(0);
+const DRAFT_KEY = "deep-research-topic-draft";
 
 const TASK_STATUS_LABEL: Record<string, string> = {
   pending: "等待中",
@@ -429,8 +449,13 @@ const currentTaskSummary = computed(() => currentTask.value?.summary ?? "");
 const currentTaskSources = computed(() => currentTask.value?.sourceItems ?? []);
 const currentTaskToolCalls = computed(() => currentTask.value?.toolCalls ?? []);
 const selectedSearchLabel = computed(
-  () => searchOptions.value.find((option) => option.value === form.searchApi)?.label ?? "Bing"
+  () => searchOptions.value.find((option) => option.value === form.searchApi)?.label ?? "智能聚合搜索"
 );
+const formattedElapsed = computed(() => {
+  const minutes = Math.floor(elapsedSeconds.value / 60);
+  const seconds = elapsedSeconds.value % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+});
 const normalizedReport = computed(() => normalizeMarkdown(reportMarkdown.value));
 const statusDescription = computed(() => {
   if (error.value) return "已保留当前任务进度，你可以返回修改主题后重试。";
@@ -530,6 +555,33 @@ function safeUrl(value: string): string {
   }
 }
 
+function getSourceDomain(value: string): string {
+  try {
+    return new URL(value).hostname.replace(/^www\./, "");
+  } catch {
+    return "网页来源";
+  }
+}
+
+function parseStructuredSources(value: unknown): SourceItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const item = ensureRecord(entry);
+    const url = safeUrl(typeof item.url === "string" ? item.url : "");
+    if (!url) return [];
+    const snippet = typeof item.snippet === "string" ? item.snippet.trim() : "";
+    return [{
+      title: typeof item.title === "string" ? item.title.trim() : url,
+      url,
+      snippet: snippet.length > 360 ? `${snippet.slice(0, 360)}…` : snippet,
+      raw: "",
+      domain: typeof item.domain === "string" ? item.domain : getSourceDomain(url),
+      quality: typeof item.quality === "string" ? item.quality : "相关来源",
+      relevanceScore: typeof item.relevance_score === "number" ? item.relevance_score : 0
+    }];
+  });
+}
+
 function parseSources(raw: string): SourceItem[] {
   if (!raw) return [];
   const items: SourceItem[] = [];
@@ -550,7 +602,7 @@ function parseSources(raw: string): SourceItem[] {
     current = null;
   };
   const ensureCurrent = () => {
-    if (!current) current = { title: "", url: "", snippet: "", raw: "" };
+    if (!current) current = { title: "", url: "", snippet: "", raw: "", domain: "", quality: "相关来源", relevanceScore: 0 };
     return current;
   };
 
@@ -560,13 +612,13 @@ function parseSources(raw: string): SourceItem[] {
     const inlineSource = line.match(/^(?:[*•-]\s*)?(.+?)\s*:\s*(https?:\/\/\S+)$/i);
     if (inlineSource) {
       flush();
-      current = { title: inlineSource[1].trim(), url: inlineSource[2], snippet: "", raw: "" };
+      current = { title: inlineSource[1].trim(), url: inlineSource[2], snippet: "", raw: "", domain: getSourceDomain(inlineSource[2]), quality: "相关来源", relevanceScore: 0 };
       continue;
     }
     const sourceTitle = line.match(/^(?:Source|信息来源)\s*:\s*(.+)$/i);
     if (sourceTitle) {
       flush();
-      current = { title: sourceTitle[1].trim(), url: "", snippet: "", raw: "" };
+      current = { title: sourceTitle[1].trim(), url: "", snippet: "", raw: "", domain: "", quality: "相关来源", relevanceScore: 0 };
       continue;
     }
     const url = line.match(/^URL\s*:\s*(.+)$/i);
@@ -656,17 +708,19 @@ async function loadSearchBackends(): Promise<void> {
     const available = new Map(
       (Array.isArray(data.options) ? data.options : []).map((option) => [option.value, option])
     );
-    searchOptions.value = [
-      available.get("bing") ?? { value: "bing", label: "Bing" },
-      available.get("duckduckgo") ?? { value: "duckduckgo", label: "DuckDuckGo" }
-    ];
+    searchOptions.value = Array.from(available.values());
+    form.searchApi = available.has("hybrid")
+      ? "hybrid"
+      : available.has(data.default)
+        ? data.default
+        : searchOptions.value[0]?.value ?? "bing";
   } catch {
     searchOptions.value = [
+      { value: "hybrid", label: "智能聚合搜索" },
       { value: "bing", label: "Bing" },
       { value: "duckduckgo", label: "DuckDuckGo" }
     ];
   } finally {
-    form.searchApi = "bing";
     searchBackendsLoading.value = false;
   }
 }
@@ -726,7 +780,7 @@ function handleStreamEvent(event: ResearchStreamEvent): void {
       task.sourcesSummary = "";
       task.sourceItems = [];
       task.notices = [];
-      activeTaskId.value = task.id;
+      if (activeTaskId.value === null) activeTaskId.value = task.id;
       addProgressLog(`开始研究：${task.title}`);
     } else {
       if (typeof payload.summary === "string" && payload.summary.trim()) {
@@ -746,7 +800,12 @@ function handleStreamEvent(event: ResearchStreamEvent): void {
     if (!task) return;
     const latest = [payload.latest_sources, payload.sources_summary, payload.raw_context]
       .find((value) => typeof value === "string" && value.trim());
-    if (typeof latest === "string") {
+    const structuredSources = parseStructuredSources(payload.source_items);
+    if (structuredSources.length) {
+      task.sourceItems = structuredSources;
+      task.sourcesSummary = typeof latest === "string" ? latest.trim() : "";
+      addProgressLog(`已筛选 ${structuredSources.length} 个有效来源：${task.title}`);
+    } else if (typeof latest === "string") {
       task.sourcesSummary = latest.trim();
       task.sourceItems = parseSources(task.sourcesSummary);
       addProgressLog(`已更新来源：${task.title}`);
@@ -811,6 +870,9 @@ async function handleSubmit(): Promise<void> {
   currentController?.abort();
   resetWorkflowState();
   loading.value = true;
+  elapsedSeconds.value = 0;
+  if (elapsedTimer !== null) window.clearInterval(elapsedTimer);
+  elapsedTimer = window.setInterval(() => { elapsedSeconds.value += 1; }, 1000);
   isExpanded.value = true;
   const controller = new AbortController();
   currentController = controller;
@@ -838,6 +900,10 @@ async function handleSubmit(): Promise<void> {
     }
   } finally {
     loading.value = false;
+    if (elapsedTimer !== null) {
+      window.clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
     if (currentController === controller) currentController = null;
   }
 }
@@ -882,10 +948,18 @@ function downloadReport(): void {
   showToast("Markdown 报告已下载");
 }
 
-onMounted(() => void loadSearchBackends());
+onMounted(() => {
+  form.topic = window.localStorage.getItem(DRAFT_KEY) ?? "";
+  void loadSearchBackends();
+});
+watch(() => form.topic, (topic) => {
+  if (topic.trim()) window.localStorage.setItem(DRAFT_KEY, topic);
+  else window.localStorage.removeItem(DRAFT_KEY);
+});
 onBeforeUnmount(() => {
   currentController?.abort();
   if (toastTimer !== null) window.clearTimeout(toastTimer);
+  if (elapsedTimer !== null) window.clearInterval(elapsedTimer);
 });
 </script>
 
@@ -947,6 +1021,22 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
   padding: 76px 0 72px;
 }
 .hero { position: relative; max-width: 730px; margin: 0 auto 38px; padding-bottom: 22px; text-align: center; }
+.eyebrow {
+  display: inline-flex;
+  margin-bottom: 17px;
+  padding: 6px 10px;
+  border: 1px solid rgba(21, 21, 21, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #575754;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
+}
+.hero-proof { margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 12px; color: #777773; font-size: 11px; }
+.hero-proof i { width: 3px; height: 3px; border-radius: 50%; background: #aaa; }
 .hero::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 46px; height: 3px; border-radius: 99px; background: #151515; transform: translateX(-50%); }
 .eyebrow, .section-kicker {
   color: var(--green);
@@ -1034,6 +1124,7 @@ textarea:focus { border-color: var(--green); background: #fff; box-shadow: inset
 .primary-button:hover, .dark-button:hover { transform: translateY(-1px); background: var(--green-dark); box-shadow: 0 10px 22px rgba(0, 0, 0, 0.18); }
 .primary-button:disabled { opacity: 0.55; cursor: wait; }
 .form-note { margin: 14px 0 0; font-size: 13px; }
+.form-hint { margin: 13px 0 0; color: #92928e; font-size: 11px; text-align: center; }
 .form-note.warning { color: #555; }
 .form-note.error { color: #111; }
 
@@ -1124,11 +1215,13 @@ textarea:focus { border-color: var(--green); background: #fff; box-shadow: inset
 .work-area { width: 100%; max-width: 1180px; margin: 0 auto; padding: 26px 32px 72px; min-width: 0; }
 .work-header { min-height: 62px; display: flex; align-items: start; justify-content: space-between; gap: 20px; }
 .work-header p { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
+.elapsed-time { margin-left: auto; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.7); color: #666; font: 11px/1 ui-monospace, monospace; }
 .live-indicator { display: inline-flex; align-items: center; gap: 8px; color: #55605c; font-size: 13px; font-weight: 700; }
 .live-indicator i { width: 8px; height: 8px; border-radius: 50%; background: #8a9490; }
 .live-indicator.active i { background: var(--green); box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.1); animation: pulse 1.8s infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); } }
-.alert-banner { margin: 12px 0 18px; padding: 14px 16px; display: grid; gap: 4px; border: 1px solid #aaa; border-radius: 11px; background: #f2f2f0; color: #222; font-size: 13px; }
+.alert-banner { margin: 12px 0 18px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border: 1px solid #aaa; border-radius: 11px; background: #f2f2f0; color: #222; font-size: 13px; }
+.alert-banner > div { display: grid; gap: 4px; }
 .activity-panel { margin: 8px 0 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .activity-panel summary { padding: 13px 15px; display: flex; justify-content: space-between; cursor: pointer; font-size: 12px; font-weight: 700; }
 .activity-panel summary small { color: #909995; font-weight: 500; }
@@ -1164,6 +1257,9 @@ textarea:focus { border-color: var(--green); background: #fff; box-shadow: inset
 .sub-card-head > span { color: #8b9490; font-size: 11px; }
 .source-list { margin: 0; padding: 0; display: grid; gap: 9px; list-style: none; }
 .source-list li { padding: 11px; border: 1px solid #e5eae7; border-radius: 9px; background: #fff; }
+.source-meta { margin-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #999; font-size: 9px; letter-spacing: .03em; }
+.quality-badge { padding: 3px 6px; border-radius: 999px; background: #f0f0ed; color: #676762; font-size: 9px; font-weight: 700; letter-spacing: 0; }
+.quality-badge.authority { background: #171717; color: #fff; }
 .source-list a { display: flex; justify-content: space-between; gap: 8px; color: #111; font-size: 12px; font-weight: 700; text-decoration: none; }
 .source-list a:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .source-list a svg { width: 16px; height: 16px; flex: 0 0 auto; }

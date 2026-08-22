@@ -10,6 +10,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 class SearchAPI(Enum):
+    HYBRID = "hybrid"
     PERPLEXITY = "perplexity"
     TAVILY = "tavily"
     DUCKDUCKGO = "duckduckgo"
@@ -20,7 +21,6 @@ class SearchAPI(Enum):
 LEGACY_SEARCH_API_ALIASES = {
     "advanced": SearchAPI.DUCKDUCKGO.value,
     "google": SearchAPI.DUCKDUCKGO.value,
-    "hybrid": SearchAPI.DUCKDUCKGO.value,
 }
 
 
@@ -43,7 +43,7 @@ class Configuration(BaseModel):
         description="Provider identifier (ollama, lmstudio, or custom)",
     )
     search_api: SearchAPI = Field(
-        default=SearchAPI.BING,
+        default=SearchAPI.HYBRID,
         title="Search API",
         description="Web search API to use",
     )
@@ -158,4 +158,3 @@ class Configuration(BaseModel):
         """Best-effort resolution of the model identifier to use."""
 
         return self.llm_model_id or self.local_llm
-

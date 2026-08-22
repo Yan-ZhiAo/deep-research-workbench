@@ -9,7 +9,7 @@ Deep Research Workbench 是一个面向长问题调研的全栈研究工作台�
 - 任务规划：将开放式研究主题拆解为多个可执行的检索与分析任务。
 - 实时进度：通过 SSE 持续返回任务状态、来源、摘要片段、工具日志和最终报告。
 - 多模型配置：支持本地模型服务与 OpenAI 兼容接口，可通过环境变量切换。
-- 搜索后端：内置 DuckDuckGo/DDGS 与 Bing RSS，并预留 Tavily、Perplexity、SearXNG 扩展入口。
+- 智能聚合搜索：并行聚合 DuckDuckGo/DDGS 与 Bing RSS，自动清理跟踪链接、去重、跨域名平衡，并按相关性与来源质量排序。
 - 报告生成：把任务级摘要和来源线索合成为结构化 Markdown 报告。
 - 运行隔离：密钥、日志、依赖缓存、构建产物和本地笔记默认不进入版本库。
 
@@ -20,7 +20,7 @@ Deep Research Workbench 是一个面向长问题调研的全栈研究工作台�
 | 前端 | Vue 3、TypeScript、Vite |
 | 后端 | FastAPI、Pydantic、Uvicorn |
 | 模型接口 | OpenAI-compatible client、本地模型服务适配 |
-| 搜索能力 | DDGS/DuckDuckGo、Bing RSS，可选 Tavily/Perplexity/SearXNG |
+| 搜索能力 | Bing + DuckDuckGo 智能聚合、来源质量评分与并发正文抓取 |
 | 实时通信 | Server-Sent Events |
 | 工程化 | npm、pyproject.toml、PowerShell 脚本、GitHub Actions |
 
@@ -61,7 +61,7 @@ LLM_PROVIDER=custom
 LLM_MODEL_ID=deepseek-v4-flash
 LLM_API_KEY=your-provider-api-key
 LLM_BASE_URL=https://api.deepseek.com
-SEARCH_API=bing
+SEARCH_API=hybrid
 ```
 
 启动后端：
@@ -115,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\stop-all.ps1
 | `LLM_MODEL_ID` | 发送给模型客户端的模型名称 |
 | `LLM_API_KEY` | 托管模型服务的 API Key |
 | `LLM_BASE_URL` | OpenAI 兼容接口地址 |
-| `SEARCH_API` | 搜索后端，支持 `duckduckgo`、`bing`、`tavily`、`perplexity`、`searxng` |
+| `SEARCH_API` | 搜索后端，推荐 `hybrid`，也支持 `duckduckgo`、`bing`、`tavily`、`perplexity`、`searxng` |
 | `MAX_WEB_RESEARCH_LOOPS` | 单次研究最多执行的任务数量 |
 | `ENABLE_NOTES` | 是否启用本地笔记持久化 |
 | `NOTES_WORKSPACE` | 本地笔记输出目录 |

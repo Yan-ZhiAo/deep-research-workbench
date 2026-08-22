@@ -7,7 +7,7 @@ Deep Research Workbench 由 Vue 前端和 FastAPI 后端组成。前端专注于
 1. 用户在 Vue 界面提交研究主题。
 2. `POST /research/stream` 创建一次研究任务并返回 SSE 事件流。
 3. `PlanningService` 将主题拆解为一组 TODO 任务。
-4. 每个任务进入 `dispatch_search`，按配置选择搜索后端并过滤低价值结果。
+4. 每个任务进入 `dispatch_search`；默认并行聚合 Bing 与 DuckDuckGo，再执行链接规范化、低价值过滤、相关性/权威性排序和域名多样化。
 5. `SummarizationService` 基于检索上下文生成任务摘要。
 6. `ReportingService` 将已完成任务的摘要整合为最终 Markdown 报告。
 7. API 持续把进度、任务状态、来源、摘要片段、工具调用和最终报告推送给浏览器。

@@ -50,15 +50,21 @@ export async function runResearchStream(
   onEvent: (event: ResearchStreamEvent) => void,
   options: StreamOptions = {}
 ): Promise<void> {
-  const response = await fetch(`${baseURL}/research/stream`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream"
-    },
-    body: JSON.stringify(payload),
-    signal: options.signal
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseURL}/research/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream"
+      },
+      body: JSON.stringify(payload),
+      signal: options.signal
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new Error("无法连接研究服务，请确认后端已启动并检查 API 地址。", { cause: error });
+  }
 
   if (!response.ok) {
     const errorText = await readErrorDetail(response);
